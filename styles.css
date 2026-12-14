@@ -329,3 +329,59 @@ tbody tr:hover {
 .galeria-grid img:hover {
     transform: scale(1.02);
 }
+/* Columna Acciones (Editar / Eliminar) */
+.fila-acciones {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: nowrap;
+}
+
+.btn-editar,
+.btn-eliminar {
+    width: auto !important;
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 0.85rem;
+    border-radius: 6px;
+}
+
+.btn-editar {
+    background: #283583;
+}
+
+.btn-editar:hover:not(:disabled) {
+    background: #1d2660;
+}
+
+.btn-eliminar {
+    background: #dc3545;
+}
+
+.btn-eliminar:hover:not(:disabled) {
+    background: #b02a37;
+}
+
+/* Pie del modal de edición */
+.modal-footer-acciones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 20px;
+    padding-top: 15px;
+    border-top: 1px solid #eeeeee;
+}
+
+.modal-footer-acciones button {
+    width: auto !important;
+    margin: 0;
+    padding: 10px 22px;
+}
+
+.btn-cancelar {
+    background: #6c757d;
+}
+
+.btn-cancelar:hover {
+    background: #5a6268;
+}
