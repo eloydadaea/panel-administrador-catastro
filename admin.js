@@ -18,16 +18,13 @@ async function cerrarSesion() {
 }
 
 let registrosGlobales = [];
-let datosFiltrados = [];          // Resultado vigente (con o sin filtros)
+let datosFiltrados = [];
 let paginaActual = 1;
 const REGISTROS_POR_PAGINA = 10;
-
-// Descargas simultáneas máximas al armar ZIP (evita ERR_INSUFFICIENT_RESOURCES)
 const CONCURRENCIA_FOTOS = 4;
+let indiceEditando = null;
 
 // === UTILIDADES ===
-
-// Fecha en hora de Lima (UTC-5). Si la BD entrega la fecha sin zona horaria, se asume UTC.
 function formatearFechaLima(valor) {
     if (!valor) return '';
     let texto = String(valor).trim().replace(' ', 'T');
@@ -37,7 +34,6 @@ function formatearFechaLima(valor) {
     return fecha.toLocaleString('es-PE', { timeZone: 'America/Lima' });
 }
 
-// Evita que texto de la BD se interprete como HTML
 function escaparHTML(valor) {
     if (valor === null || valor === undefined) return '';
     return String(valor)
@@ -48,14 +44,12 @@ function escaparHTML(valor) {
         .replace(/'/g, '&#39;');
 }
 
-// Escapa comillas y saltos de línea para CSV
 function escaparCSV(valor) {
     if (valor === null || valor === undefined) return '""';
     const limpio = String(valor).replace(/\r?\n/g, ' ').replace(/"/g, '""');
     return `"${limpio}"`;
 }
 
-// Descarga un Blob como archivo
 function descargarBlob(blob, nombreArchivo) {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -66,13 +60,11 @@ function descargarBlob(blob, nombreArchivo) {
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
-// Extensión segura de una URL de foto
 function extensionDeUrl(url) {
     const ext = url.split('?')[0].split('.').pop();
     return (ext && ext.length <= 5) ? ext : 'jpg';
 }
 
-// Ejecuta tareas asíncronas con un máximo de "limite" en paralelo
 async function ejecutarConLimite(tareas, limite, alProgresar) {
     let siguiente = 0;
     let completadas = 0;
@@ -87,7 +79,6 @@ async function ejecutarConLimite(tareas, limite, alProgresar) {
     await Promise.all(trabajadores);
 }
 
-// Obtiene la foto: primero fetch normal; si falla, vía Storage de Supabase (usa tu sesión)
 async function obtenerBlobFoto(url) {
     try {
         const resp = await fetch(url);
@@ -96,7 +87,6 @@ async function obtenerBlobFoto(url) {
         if (blob.size === 0) throw new Error('Archivo vacío');
         return blob;
     } catch (errFetch) {
-        // Formato: .../storage/v1/object/(public|sign|authenticated)/<bucket>/<ruta>
         const m = url.split('?')[0].match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/(.+)$/);
         if (!m) throw errFetch;
         const bucket = m[1];
@@ -107,7 +97,88 @@ async function obtenerBlobFoto(url) {
     }
 }
 
-// === CARGAR TODOS LOS REGISTROS (Supabase devuelve máx. 1000 por consulta) ===
+// === INYECTAR COLUMNA "ACCIONES" Y MODAL DE EDICIÓN ===
+function inicializarUIEdicion() {
+    const theadRow = document.querySelector('#tablaRegistros thead tr');
+    if (theadRow && !document.getElementById('thAcciones')) {
+        const th = document.createElement('th');
+        th.id = 'thAcciones';
+        th.textContent = 'Acciones';
+        theadRow.appendChild(th);
+    }
+
+    if (!document.getElementById('modalEditar')) {
+        const modalHTML = `
+        <div id="modalEditar" class="modal">
+            <div class="modal-content">
+                <span class="close" id="cerrarModalEditar">&times;</span>
+                <h2 style="text-align:left; margin-bottom:15px;">Editar Registro</h2>
+                <form id="formEditarRegistro">
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label>Suministro:</label>
+                            <input type="text" id="editSuministro" required>
+                        </div>
+                        <div class="form-group half">
+                            <label>Técnico:</label>
+                            <input type="text" id="editTecnico">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label>Tipo de Caja:</label>
+                            <input type="text" id="editTipoCaja">
+                        </div>
+                        <div class="form-group half">
+                            <label>Tipo de Chapa:</label>
+                            <input type="text" id="editTipoChapa">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label>Fase:</label>
+                            <input type="text" id="editFase">
+                        </div>
+                        <div class="form-group half">
+                            <label>Tipo de Acometida:</label>
+                            <input type="text" id="editTipoAcometida">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label>ITM / Portafusible:</label>
+                            <input type="text" id="editItm">
+                        </div>
+                        <div class="form-group half">
+                            <label>Código Impedimento:</label>
+                            <input type="text" id="editImpedimento">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Submotivo (Código):</label>
+                        <input type="text" id="editSubmotivo">
+                    </div>
+
+                    <div class="modal-footer-acciones">
+                        <button type="button" class="btn-cancelar" id="btnCancelarEdicion">Cancelar</button>
+                        <button type="submit" id="btnGuardarEdicion">Guardar Cambios</button>
+                    </div>
+                </form>
+            </div>
+        </div>`;
+        document.body.insertAdjacentHTML('beforeend', modalHTML);
+
+        document.getElementById('cerrarModalEditar').onclick = cerrarModalEdicion;
+        document.getElementById('btnCancelarEdicion').onclick = cerrarModalEdicion;
+        document.getElementById('formEditarRegistro').addEventListener('submit', guardarEdicionRegistro);
+    }
+}
+
+// === CARGAR TODOS LOS REGISTROS ===
 async function obtenerTodosLosRegistros() {
     const paso = 1000;
     let desde = 0;
@@ -130,6 +201,8 @@ async function obtenerTodosLosRegistros() {
 
 // === CARGAR Y UNIR DATOS ===
 async function cargarRegistros() {
+    inicializarUIEdicion();
+
     let registros;
     try {
         registros = await obtenerTodosLosRegistros();
@@ -141,7 +214,6 @@ async function cargarRegistros() {
     const suministrosUnicos = [...new Set(registros.map(r => r.suministro))].filter(Boolean);
     const mapaSuministros = new Map();
 
-    // Pedimos la data a Supabase en bloques de 100 para no saturar la petición
     for (let i = 0; i < suministrosUnicos.length; i += 100) {
         const bloque = suministrosUnicos.slice(i, i + 100);
 
@@ -157,7 +229,6 @@ async function cargarRegistros() {
         }
     }
 
-    // Cruzamos la información
     registrosGlobales = registros.map(reg => ({
         ...reg,
         suministros: mapaSuministros.get(String(reg.suministro)) || {}
@@ -166,7 +237,7 @@ async function cargarRegistros() {
     renderizarTabla(registrosGlobales);
 }
 
-// === RENDER DE TABLA (CON PAGINACIÓN) ===
+// === RENDER DE TABLA (CON PAGINACIÓN Y ACCIONES) ===
 function renderizarTabla(datos, reiniciarPagina = true) {
     datosFiltrados = datos;
     if (reiniciarPagina) paginaActual = 1;
@@ -178,7 +249,7 @@ function renderizarTabla(datos, reiniciarPagina = true) {
     tbody.innerHTML = '';
 
     if (datosFiltrados.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">No se encontraron registros.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;">No se encontraron registros.</td></tr>';
         renderizarPaginador();
         return;
     }
@@ -188,7 +259,7 @@ function renderizarTabla(datos, reiniciarPagina = true) {
 
     let html = '';
     pagina.forEach((reg, i) => {
-        const index = inicio + i; // índice dentro de datosFiltrados
+        const index = inicio + i;
         const fecha = formatearFechaLima(reg.creado_en);
         const datosSum = reg.suministros || {};
 
@@ -207,6 +278,13 @@ function renderizarTabla(datos, reiniciarPagina = true) {
                </div>`
             : '<span style="color:#999; font-size:0.8rem;">Sin fotos</span>';
 
+        const btnAcciones = `
+            <div class="fila-acciones">
+                <button class="btn-editar" title="Modificar registro" onclick="abrirModalEditar(${index})">✏️</button>
+                <button class="btn-eliminar" title="Eliminar registro" onclick="eliminarRegistro(${index}, this)">🗑️</button>
+            </div>
+        `;
+
         html += `
             <tr>
                 <td>${escaparHTML(fecha)}</td>
@@ -217,12 +295,142 @@ function renderizarTabla(datos, reiniciarPagina = true) {
                 <td>${itm}</td>
                 <td><strong>${escaparHTML(reg.impedimento_cod)}</strong>${submotivo}</td>
                 <td>${btnFotos}</td>
+                <td>${btnAcciones}</td>
             </tr>
         `;
     });
     tbody.innerHTML = html;
 
     renderizarPaginador();
+}
+
+// === EDITAR REGISTRO ===
+function abrirModalEditar(index) {
+    const reg = datosFiltrados[index];
+    if (!reg) return;
+
+    indiceEditando = index;
+
+    document.getElementById('editSuministro').value = reg.suministro || '';
+    document.getElementById('editTecnico').value = reg.tecnico || '';
+    document.getElementById('editTipoCaja').value = reg.tipo_caja || '';
+    document.getElementById('editTipoChapa').value = reg.tipo_chapa || '';
+    document.getElementById('editFase').value = reg.fase || '';
+    document.getElementById('editTipoAcometida').value = reg.tipo_acometida || '';
+    document.getElementById('editItm').value = reg.itm_portafusible || '';
+    document.getElementById('editImpedimento').value = reg.impedimento_cod || '';
+    document.getElementById('editSubmotivo').value = reg.submotivo_cod || '';
+
+    document.getElementById('modalEditar').style.display = 'block';
+}
+
+function cerrarModalEdicion() {
+    document.getElementById('modalEditar').style.display = 'none';
+    indiceEditando = null;
+}
+
+async function guardarEdicionRegistro(e) {
+    e.preventDefault();
+    if (indiceEditando === null) return;
+
+    const regOriginal = datosFiltrados[indiceEditando];
+    if (!regOriginal || regOriginal.id === undefined) {
+        return alert('Error: El registro no tiene un campo "id" en la base de datos.');
+    }
+
+    const btnGuardar = document.getElementById('btnGuardarEdicion');
+    btnGuardar.disabled = true;
+    btnGuardar.textContent = 'Guardando...';
+
+    const cambios = {
+        suministro: document.getElementById('editSuministro').value.trim(),
+        tecnico: document.getElementById('editTecnico').value.trim() || null,
+        tipo_caja: document.getElementById('editTipoCaja').value.trim() || null,
+        tipo_chapa: document.getElementById('editTipoChapa').value.trim() || null,
+        fase: document.getElementById('editFase').value.trim() || null,
+        tipo_acometida: document.getElementById('editTipoAcometida').value.trim() || null,
+        itm_portafusible: document.getElementById('editItm').value.trim() || null,
+        impedimento_cod: document.getElementById('editImpedimento').value.trim() || null,
+        submotivo_cod: document.getElementById('editSubmotivo').value.trim() || null
+    };
+
+    try {
+        const { data, error } = await clienteSupabase
+            .from('registros_catastro')
+            .update(cambios)
+            .eq('id', regOriginal.id)
+            .select();
+
+        if (error) throw error;
+        if (!data || data.length === 0) {
+            throw new Error('No se actualizó la fila. Verifica los permisos UPDATE (RLS) en Supabase.');
+        }
+
+        // Si se cambió el número de suministro, refrescar sus datos de medidor/distrito
+        let datosSuministro = regOriginal.suministros;
+        if (cambios.suministro !== String(regOriginal.suministro)) {
+            const { data: sumData } = await clienteSupabase
+                .from('suministros')
+                .select('suministro, medidor_actual, distrito, direccion, anio_fabricacion, numero_medidor, marca')
+                .eq('suministro', cambios.suministro)
+                .maybeSingle();
+            datosSuministro = sumData || {};
+        }
+
+        const actualizado = { ...regOriginal, ...cambios, suministros: datosSuministro };
+        const idxGlobal = registrosGlobales.findIndex(r => r.id === regOriginal.id);
+        if (idxGlobal !== -1) registrosGlobales[idxGlobal] = actualizado;
+        datosFiltrados[indiceEditando] = actualizado;
+
+        renderizarTabla(datosFiltrados, false);
+        cerrarModalEdicion();
+    } catch (err) {
+        console.error('Error al actualizar registro:', err);
+        alert('No se pudo guardar los cambios:\n' + (err.message || err));
+    } finally {
+        btnGuardar.disabled = false;
+        btnGuardar.textContent = 'Guardar Cambios';
+    }
+}
+
+// === ELIMINAR REGISTRO UNO POR UNO ===
+async function eliminarRegistro(index, boton) {
+    const reg = datosFiltrados[index];
+    if (!reg) return;
+
+    if (reg.id === undefined) {
+        return alert('Error: El registro no tiene un campo "id" en la base de datos.');
+    }
+
+    const confirmado = confirm(
+        `¿Estás seguro de eliminar el registro del suministro ${reg.suministro}?\nEsta acción no se puede deshacer.`
+    );
+    if (!confirmado) return;
+
+    const textoOriginal = boton.innerHTML;
+    boton.disabled = true;
+    boton.innerHTML = '⏳';
+
+    try {
+        const { error, count } = await clienteSupabase
+            .from('registros_catastro')
+            .delete({ count: 'exact' })
+            .eq('id', reg.id);
+
+        if (error) throw error;
+        if (count === 0) {
+            throw new Error('No se eliminó el registro. Verifica los permisos DELETE (RLS) en Supabase.');
+        }
+
+        registrosGlobales = registrosGlobales.filter(r => r.id !== reg.id);
+        datosFiltrados = datosFiltrados.filter(r => r.id !== reg.id);
+        renderizarTabla(datosFiltrados, false);
+    } catch (err) {
+        console.error('Error al eliminar registro:', err);
+        alert('No se pudo eliminar el registro:\n' + (err.message || err));
+        boton.disabled = false;
+        boton.innerHTML = textoOriginal;
+    }
 }
 
 // === PAGINADOR ===
@@ -252,7 +460,6 @@ function renderizarPaginador() {
     const desde = (paginaActual - 1) * REGISTROS_POR_PAGINA + 1;
     const hasta = Math.min(paginaActual * REGISTROS_POR_PAGINA, total);
 
-    // Ventana de hasta 5 números de página alrededor de la actual
     let ini = Math.max(1, paginaActual - 2);
     let fin = Math.min(totalPaginas, ini + 4);
     ini = Math.max(1, fin - 4);
@@ -295,7 +502,7 @@ document.getElementById('btnFiltrar').addEventListener('click', () => {
         return cumpleSum && cumpleImp;
     });
 
-    renderizarTabla(filtrados); // vuelve a la página 1
+    renderizarTabla(filtrados);
 });
 
 // === DESCARGAR FOTOS DE UN SOLO SUMINISTRO (ZIP) ===
@@ -316,7 +523,6 @@ async function descargarFotosSuministro(index, boton) {
         const tareas = reg.fotos_urls.map((url, i) => async () => {
             try {
                 const blob = await obtenerBlobFoto(url);
-                // La ruta crea la carpeta solo si la foto se descargó
                 zip.file(`${reg.suministro}/foto_${i + 1}.${extensionDeUrl(url)}`, blob);
                 exitosas++;
             } catch (err) {
@@ -358,7 +564,7 @@ document.getElementById('btnExportar').addEventListener('click', () => {
     const filas = registrosGlobales.map(reg => {
         const datosSum = reg.suministros || {};
         return [
-            formatearFechaLima(reg.creado_en),   // hora corregida a Lima
+            formatearFechaLima(reg.creado_en),
             reg.tecnico || '',
             reg.suministro,
             datosSum.distrito || '',
@@ -377,7 +583,6 @@ document.getElementById('btnExportar').addEventListener('click', () => {
         ].map(escaparCSV).join(',');
     });
 
-    // BOM (\uFEFF) para que Excel lea bien acentos y la ñ
     const csv = '\uFEFF' + encabezados.join(',') + '\n' + filas.join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
 
@@ -402,7 +607,6 @@ document.getElementById('btnExportarFotos').addEventListener('click', async () =
         registrosGlobales.forEach(reg => {
             if (!Array.isArray(reg.fotos_urls) || reg.fotos_urls.length === 0) return;
 
-            // Carpeta única: si el suministro se repite, se agrega sufijo _2, _3...
             const clave = String(reg.suministro);
             const n = (contadorPorSuministro.get(clave) || 0) + 1;
             contadorPorSuministro.set(clave, n);
@@ -412,7 +616,6 @@ document.getElementById('btnExportarFotos').addEventListener('click', async () =
                 tareas.push(async () => {
                     try {
                         const blob = await obtenerBlobFoto(url);
-                        // La ruta crea la carpeta solo si la foto existe
                         zip.file(`${nombreCarpeta}/foto_${i + 1}.${extensionDeUrl(url)}`, blob);
                         exitosas++;
                     } catch (err) {
@@ -472,6 +675,10 @@ spanClose.onclick = function() {
 window.onclick = function(event) {
     if (event.target == modal) {
         modal.style.display = 'none';
+    }
+    const modalEditar = document.getElementById('modalEditar');
+    if (modalEditar && event.target == modalEditar) {
+        cerrarModalEdicion();
     }
 };
 
