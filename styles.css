@@ -10,8 +10,8 @@ body {
 }
 
 .admin-body {
-    display: block; 
-    padding: 30px;
+    display: block;
+    padding: 24px;
     box-sizing: border-box;
 }
 
@@ -26,11 +26,12 @@ body {
 .dashboard-container {
     background: #ffffff;
     border-radius: 12px;
-    padding: 30px;
+    padding: 28px;
     width: 100%;
-    max-width: 1200px;
+    max-width: 1460px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
     margin: 0 auto;
+    box-sizing: border-box;
 }
 
 h2 {
@@ -64,12 +65,12 @@ label {
 
 input, select {
     font-family: 'Poppins', sans-serif;
-    padding: 12px;
+    padding: 11px 12px;
     border-radius: 8px;
     border: 1px solid #cccccc;
     background: #ffffff;
     color: #333333;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     transition: all 0.3s ease;
     width: 100%;
     box-sizing: border-box;
@@ -90,8 +91,8 @@ button {
     padding: 12px;
     border-radius: 8px;
     cursor: pointer;
-    transition: background 0.2s;
-    font-size: 1rem;
+    transition: background 0.2s, transform 0.1s;
+    font-size: 0.95rem;
     width: 100%;
     margin-top: 10px;
 }
@@ -100,18 +101,23 @@ button:hover:not(:disabled) {
     background: #1d2660;
 }
 
+button:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
 button:disabled {
     background: #cccccc;
     cursor: not-allowed;
 }
 
+/* Cabecera del Dashboard */
 .dashboard-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap; 
+    flex-wrap: wrap;
     gap: 15px;
-    margin-bottom: 25px;
+    margin-bottom: 22px;
     border-bottom: 2px solid #f0f0f0;
     padding-bottom: 15px;
 }
@@ -124,19 +130,20 @@ button:disabled {
 
 .dashboard-header .btn-exportar,
 .dashboard-header button {
-    width: auto !important; 
+    width: auto !important;
     margin: 0;
-    padding: 10px 20px;
+    padding: 10px 18px;
 }
 
 .btn-exportar {
     background: #4caf50;
 }
 
-.btn-exportar:hover {
+.btn-exportar:hover:not(:disabled) {
     background: #43a047;
 }
 
+/* Tarjeta de Filtros */
 .filters-card {
     display: flex;
     gap: 15px;
@@ -151,28 +158,33 @@ button:disabled {
 .filters-card .form-group {
     flex: 1;
     min-width: 200px;
-}
-
-.filters-card button {
-    width: auto !important;
-    padding: 12px 25px;
     margin-bottom: 0;
 }
 
+.filters-card button {
+    width: 100%;
+    padding: 11px 25px;
+    margin-top: 0;
+}
+
+/* Tabla de Registros */
 .table-responsive {
     overflow-x: auto;
+    border-radius: 8px;
+    border: 1px solid #eeeeee;
 }
 
 table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.9rem;
+    font-size: 0.84rem;
 }
 
 th, td {
-    padding: 12px 15px;
+    padding: 10px 10px;
     text-align: left;
     border-bottom: 1px solid #eeeeee;
+    vertical-align: middle;
 }
 
 th {
@@ -182,34 +194,40 @@ th {
     white-space: nowrap;
 }
 
+td small {
+    color: #666666;
+    font-size: 0.75rem;
+}
+
 tbody tr:hover {
     background-color: #fff9e6;
 }
 
-.btn-fotos {
-    background: #F37021;
-    padding: 6px 12px;
-    font-size: 0.8rem;
-    width: auto !important;
-    margin: 0;
-}
-
-.btn-fotos:hover {
-    background: #e65c00;
-}
-
-/* Botones de la columna Evidencia (Ver + Descargar) */
+/* Columna Evidencia (Ver Fotos + Descargar) */
 .evidencia-acciones {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
     flex-wrap: nowrap;
 }
 
+.btn-fotos {
+    background: #F37021;
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    width: auto !important;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.btn-fotos:hover:not(:disabled) {
+    background: #e65c00;
+}
+
 .btn-descargar-fotos {
     background: #4caf50;
-    padding: 6px 12px;
-    font-size: 0.8rem;
+    padding: 6px 10px;
+    font-size: 0.78rem;
     width: auto !important;
     margin: 0;
     white-space: nowrap;
@@ -217,6 +235,40 @@ tbody tr:hover {
 
 .btn-descargar-fotos:hover:not(:disabled) {
     background: #43a047;
+}
+
+/* Columna Acciones (Editar / Eliminar) */
+.fila-acciones {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: nowrap;
+}
+
+.btn-editar,
+.btn-eliminar {
+    width: auto !important;
+    margin: 0;
+    padding: 6px 9px;
+    font-size: 0.82rem;
+    border-radius: 6px;
+    line-height: 1;
+}
+
+.btn-editar {
+    background: #283583;
+}
+
+.btn-editar:hover:not(:disabled) {
+    background: #1d2660;
+}
+
+.btn-eliminar {
+    background: #dc3545;
+}
+
+.btn-eliminar:hover:not(:disabled) {
+    background: #b02a37;
 }
 
 /* Paginador */
@@ -274,7 +326,7 @@ tbody tr:hover {
     padding: 0 4px;
 }
 
-/* Modal de fotos */
+/* Modales (Fotos y Edición) */
 .modal {
     display: none;
     position: fixed;
@@ -283,19 +335,20 @@ tbody tr:hover {
     top: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(0, 0, 0, 0.8);
+    background-color: rgba(0, 0, 0, 0.75);
 }
 
 .modal-content {
     background-color: #fefefe;
-    margin: 5% auto;
-    padding: 20px;
+    margin: 4% auto;
+    padding: 24px;
     border-radius: 12px;
-    width: 80%;
-    max-width: 800px;
+    width: 90%;
+    max-width: 750px;
     position: relative;
     max-height: 90vh;
     overflow-y: auto;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
 }
 
 .close {
@@ -304,6 +357,7 @@ tbody tr:hover {
     font-size: 28px;
     font-weight: bold;
     cursor: pointer;
+    line-height: 1;
 }
 
 .close:hover {
@@ -329,40 +383,8 @@ tbody tr:hover {
 .galeria-grid img:hover {
     transform: scale(1.02);
 }
-/* Columna Acciones (Editar / Eliminar) */
-.fila-acciones {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    flex-wrap: nowrap;
-}
 
-.btn-editar,
-.btn-eliminar {
-    width: auto !important;
-    margin: 0;
-    padding: 6px 10px;
-    font-size: 0.85rem;
-    border-radius: 6px;
-}
-
-.btn-editar {
-    background: #283583;
-}
-
-.btn-editar:hover:not(:disabled) {
-    background: #1d2660;
-}
-
-.btn-eliminar {
-    background: #dc3545;
-}
-
-.btn-eliminar:hover:not(:disabled) {
-    background: #b02a37;
-}
-
-/* Pie del modal de edición */
+/* Pie del Modal de Edición */
 .modal-footer-acciones {
     display: flex;
     justify-content: flex-end;
@@ -384,4 +406,20 @@ tbody tr:hover {
 
 .btn-cancelar:hover {
     background: #5a6268;
+}
+
+/* Adaptación para pantallas pequeñas */
+@media (max-width: 768px) {
+    .admin-body {
+        padding: 12px;
+    }
+
+    .dashboard-container {
+        padding: 16px;
+    }
+
+    .form-row {
+        flex-direction: column;
+        gap: 0;
+    }
 }
