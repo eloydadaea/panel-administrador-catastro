@@ -1,12 +1,12 @@
-const supabaseUrl = 'https://uknspyxditzqlxgqsuxt.supabase.co'; 
-const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVrbnNweXhkaXR6cWx4Z3FzdXh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1NDc5NDYsImV4cCI6MjExNDEyMzk0Nn0.k4EUlkIC4txReuCCz8-QsVxndgkSrnnFau2wR4oXFI4'; 
+const supabaseUrl = 'https://uknspyxditzqlxgqsuxt.supabase.co';
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVrbnNweXhkaXR6cWx4Z3FzdXh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1NDc5NDYsImV4cCI6MjExNDEyMzk0Nn0.k4EUlkIC4txReuCCz8-QsVxndgkSrnnFau2wR4oXFI4';
 const clienteSupabase = window.supabase.createClient(supabaseUrl, supabaseKey);
 
 // === PROTECCIÓN DE RUTA ===
 async function verificarAcceso() {
     const { data: { session }, error } = await clienteSupabase.auth.getSession();
     if (!session || error) {
-        window.location.href = 'index.html'; 
+        window.location.href = 'index.html';
     }
 }
 verificarAcceso();
@@ -22,16 +22,34 @@ let datosFiltrados = [];
 let paginaActual = 1;
 const REGISTROS_POR_PAGINA = 10;
 const CONCURRENCIA_FOTOS = 4;
+const PESO_ESTIMADO_MB_POR_FOTO = 0.43; // ~436 KB promedio observado
 let indiceEditando = null;
 
 // === UTILIDADES ===
-function formatearFechaLima(valor) {
-    if (!valor) return '';
+function parsearFechaUTC(valor) {
+    if (!valor) return null;
     let texto = String(valor).trim().replace(' ', 'T');
     if (!/(Z|[+-]\d{2}(:?\d{2})?)$/.test(texto)) texto += 'Z';
     const fecha = new Date(texto);
-    if (isNaN(fecha)) return String(valor);
+    return isNaN(fecha) ? null : fecha;
+}
+
+function formatearFechaLima(valor) {
+    const fecha = parsearFechaUTC(valor);
+    if (!fecha) return valor ? String(valor) : '';
     return fecha.toLocaleString('es-PE', { timeZone: 'America/Lima' });
+}
+
+function fechaSoloLimaISO(valor) {
+    const fecha = parsearFechaUTC(valor);
+    if (!fecha) return '';
+    // Formato YYYY-MM-DD en zona horaria America/Lima
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Lima',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).format(fecha);
 }
 
 function escaparHTML(valor) {
@@ -81,7 +99,8 @@ async function ejecutarConLimite(tareas, limite, alProgresar) {
 
 async function obtenerBlobFoto(url) {
     try {
-        const resp = await fetch(url);
+        // force-cache reutiliza la caché del navegador para evitar egress repetido
+        const resp = await fetch(url, { cache: 'force-cache' });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const blob = await resp.blob();
         if (blob.size === 0) throw new Error('Archivo vacío');
@@ -94,6 +113,69 @@ async function obtenerBlobFoto(url) {
         const { data, error } = await clienteSupabase.storage.from(bucket).download(ruta);
         if (error) throw error;
         return data;
+    }
+}
+
+// === INYECTAR FILTROS DE FECHA Y BOTÓN LIMPIAR (SIN EDITAR admin.html) ===
+function inicializarFiltrosExtra() {
+    const card = document.querySelector('.filters-card');
+    const btnFiltrar = document.getElementById('btnFiltrar');
+    if (!card || !btnFiltrar) return;
+
+    const grupoBoton = btnFiltrar.closest('.form-group');
+
+    if (!document.getElementById('filtroFechaDesde')) {
+        const desdeHTML = `
+            <div class="form-group half">
+                <label>Desde</label>
+                <input type="date" id="filtroFechaDesde">
+            </div>
+            <div class="form-group half">
+                <label>Hasta</label>
+                <input type="date" id="filtroFechaHasta">
+            </div>
+        `;
+        if (grupoBoton) {
+            grupoBoton.insertAdjacentHTML('beforebegin', desdeHTML);
+        } else {
+            card.insertAdjacentHTML('beforeend', desdeHTML);
+        }
+    }
+
+    if (!document.getElementById('btnLimpiarFiltros') && grupoBoton) {
+        grupoBoton.style.display = 'flex';
+        grupoBoton.style.flexDirection = 'row';
+        grupoBoton.style.gap = '8px';
+        grupoBoton.style.alignItems = 'flex-end';
+
+        const btnLimpiar = document.createElement('button');
+        btnLimpiar.type = 'button';
+        btnLimpiar.id = 'btnLimpiarFiltros';
+        btnLimpiar.textContent = 'Limpiar';
+        btnLimpiar.style.background = '#6c757d';
+        btnLimpiar.style.marginTop = '0';
+        btnLimpiar.style.width = 'auto';
+        btnLimpiar.style.padding = '11px 16px';
+        grupoBoton.appendChild(btnLimpiar);
+
+        btnLimpiar.addEventListener('click', () => {
+            document.getElementById('filtroSuministro').value = '';
+            document.getElementById('filtroImpedimento').value = '';
+            document.getElementById('filtroFechaDesde').value = '';
+            document.getElementById('filtroFechaHasta').value = '';
+            renderizarTabla(registrosGlobales);
+        });
+    }
+
+    const inputSum = document.getElementById('filtroSuministro');
+    if (inputSum && !inputSum.dataset.enterListo) {
+        inputSum.dataset.enterListo = '1';
+        inputSum.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                aplicarFiltros();
+            }
+        });
     }
 }
 
@@ -201,6 +283,7 @@ async function obtenerTodosLosRegistros() {
 
 // === CARGAR Y UNIR DATOS ===
 async function cargarRegistros() {
+    inicializarFiltrosExtra();
     inicializarUIEdicion();
 
     let registros;
@@ -263,15 +346,15 @@ function renderizarTabla(datos, reiniciarPagina = true) {
         const fecha = formatearFechaLima(reg.creado_en);
         const datosSum = reg.suministros || {};
 
-        const medidorInfo = datosSum.distrito 
-            ? `${escaparHTML(datosSum.medidor_actual || 'S/D')} <br><small>${escaparHTML(datosSum.distrito || 'S/D')}</small>` 
+        const medidorInfo = datosSum.distrito
+            ? `${escaparHTML(datosSum.medidor_actual || 'S/D')} <br><small>${escaparHTML(datosSum.distrito || 'S/D')}</small>`
             : 'N/A';
-            
+
         const submotivo = reg.submotivo_cod ? ` - ${escaparHTML(reg.submotivo_cod)}` : '';
         const itm = escaparHTML(reg.itm_portafusible || 'N/A');
-        
-        const tieneFotos = reg.fotos_urls && reg.fotos_urls.length > 0;
-        const btnFotos = tieneFotos 
+
+        const tieneFotos = Array.isArray(reg.fotos_urls) && reg.fotos_urls.length > 0;
+        const btnFotos = tieneFotos
             ? `<div class="evidencia-acciones">
                    <button class="btn-fotos" onclick="abrirModal(${index})">Ver ${reg.fotos_urls.length} Fotos</button>
                    <button class="btn-descargar-fotos" title="Descargar fotos del suministro ${escaparHTML(reg.suministro)}" onclick="descargarFotosSuministro(${index}, this)">⬇ Descargar</button>
@@ -366,7 +449,6 @@ async function guardarEdicionRegistro(e) {
             throw new Error('No se actualizó la fila. Verifica los permisos UPDATE (RLS) en Supabase.');
         }
 
-        // Si se cambió el número de suministro, refrescar sus datos de medidor/distrito
         let datosSuministro = regOriginal.suministros;
         if (cambios.suministro !== String(regOriginal.suministro)) {
             const { data: sumData } = await clienteSupabase
@@ -492,23 +574,39 @@ function irAPagina(n) {
 }
 
 // === LÓGICA DE FILTROS ===
-document.getElementById('btnFiltrar').addEventListener('click', () => {
-    const sumFiltro = document.getElementById('filtroSuministro').value;
+function aplicarFiltros() {
+    const sumFiltro = document.getElementById('filtroSuministro').value.trim();
     const impFiltro = document.getElementById('filtroImpedimento').value;
+    const fechaDesde = document.getElementById('filtroFechaDesde')?.value || '';
+    const fechaHasta = document.getElementById('filtroFechaHasta')?.value || '';
 
     const filtrados = registrosGlobales.filter(reg => {
         const cumpleSum = sumFiltro === '' || String(reg.suministro).includes(sumFiltro);
         const cumpleImp = impFiltro === '' || reg.impedimento_cod === impFiltro;
-        return cumpleSum && cumpleImp;
+
+        let cumpleFecha = true;
+        if (fechaDesde || fechaHasta) {
+            const fechaReg = fechaSoloLimaISO(reg.creado_en);
+            if (!fechaReg) {
+                cumpleFecha = false;
+            } else {
+                if (fechaDesde && fechaReg < fechaDesde) cumpleFecha = false;
+                if (fechaHasta && fechaReg > fechaHasta) cumpleFecha = false;
+            }
+        }
+
+        return cumpleSum && cumpleImp && cumpleFecha;
     });
 
     renderizarTabla(filtrados);
-});
+}
+
+document.getElementById('btnFiltrar').addEventListener('click', aplicarFiltros);
 
 // === DESCARGAR FOTOS DE UN SOLO SUMINISTRO (ZIP) ===
 async function descargarFotosSuministro(index, boton) {
     const reg = datosFiltrados[index];
-    if (!reg || !reg.fotos_urls || reg.fotos_urls.length === 0) {
+    if (!reg || !Array.isArray(reg.fotos_urls) || reg.fotos_urls.length === 0) {
         return alert('Este registro no tiene fotos.');
     }
 
@@ -551,9 +649,10 @@ async function descargarFotosSuministro(index, boton) {
     }
 }
 
-// === EXPORTAR A CSV (EXCEL) ===
+// === EXPORTAR A CSV (RESPETA FILTROS) ===
 document.getElementById('btnExportar').addEventListener('click', () => {
-    if (registrosGlobales.length === 0) return alert('No hay datos para exportar');
+    const fuente = datosFiltrados;
+    if (fuente.length === 0) return alert('No hay datos para exportar con los filtros actuales.');
 
     const encabezados = [
         'Creado En', 'Técnico', 'Suministro', 'Distrito', 'Direccion', 'Año Fabricación',
@@ -561,7 +660,7 @@ document.getElementById('btnExportar').addEventListener('click', () => {
         'Acometida', 'ITM', 'Impedimento', 'Submotivo'
     ];
 
-    const filas = registrosGlobales.map(reg => {
+    const filas = fuente.map(reg => {
         const datosSum = reg.suministros || {};
         return [
             formatearFechaLima(reg.creado_en),
@@ -586,12 +685,34 @@ document.getElementById('btnExportar').addEventListener('click', () => {
     const csv = '\uFEFF' + encabezados.join(',') + '\n' + filas.join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
 
-    descargarBlob(blob, `Catastro_Medidores_${new Date().toISOString().split('T')[0]}.csv`);
+    const sufijoFiltro = fuente.length < registrosGlobales.length ? '_Filtrado' : '';
+    descargarBlob(blob, `Catastro_Medidores${sufijoFiltro}_${new Date().toISOString().split('T')[0]}.csv`);
 });
 
-// === EXPORTAR FOTOS A ZIP (TODOS LOS REGISTROS) ===
+// === EXPORTAR FOTOS A ZIP (RESPETA FILTROS + CONFIRMACIÓN) ===
 document.getElementById('btnExportarFotos').addEventListener('click', async () => {
-    if (registrosGlobales.length === 0) return alert('No hay datos para exportar');
+    const fuente = datosFiltrados;
+    if (fuente.length === 0) return alert('No hay registros filtrados para exportar.');
+
+    const totalFotos = fuente.reduce((acc, reg) => {
+        return acc + (Array.isArray(reg.fotos_urls) ? reg.fotos_urls.length : 0);
+    }, 0);
+
+    if (totalFotos === 0) return alert('Los registros actuales no tienen fotos para exportar.');
+
+    const registrosConFotos = fuente.filter(r => Array.isArray(r.fotos_urls) && r.fotos_urls.length > 0).length;
+    const pesoEstimadoMB = (totalFotos * PESO_ESTIMADO_MB_POR_FOTO).toFixed(1);
+    const esTodo = fuente.length === registrosGlobales.length;
+
+    const mensajeConfirm =
+        `Vas a descargar ${totalFotos} foto(s) de ${registrosConFotos} suministro(s).\n` +
+        `Consumo estimado de cuota (egress): ~${pesoEstimadoMB} MB.\n\n` +
+        (esTodo
+            ? '⚠️ No hay filtros activos: se exportarán TODOS los registros.\nPara cuidar la cuota de Supabase, se recomienda filtrar por fecha o impedimento.\n\n'
+            : '') +
+        '¿Deseas continuar con la descarga?';
+
+    if (!confirm(mensajeConfirm)) return;
 
     const btn = document.getElementById('btnExportarFotos');
     const textoOriginal = btn.innerHTML;
@@ -604,7 +725,7 @@ document.getElementById('btnExportarFotos').addEventListener('click', async () =
         const contadorPorSuministro = new Map();
         let fallidas = 0, exitosas = 0, primerError = null;
 
-        registrosGlobales.forEach(reg => {
+        fuente.forEach(reg => {
             if (!Array.isArray(reg.fotos_urls) || reg.fotos_urls.length === 0) return;
 
             const clave = String(reg.suministro);
@@ -627,8 +748,6 @@ document.getElementById('btnExportarFotos').addEventListener('click', async () =
             });
         });
 
-        if (tareas.length === 0) return alert('No hay fotos para exportar.');
-
         await ejecutarConLimite(tareas, CONCURRENCIA_FOTOS, (hecho, total) => {
             btn.innerHTML = `⏳ Descargando ${hecho}/${total}`;
         });
@@ -639,7 +758,8 @@ document.getElementById('btnExportarFotos').addEventListener('click', async () =
 
         btn.innerHTML = '⏳ Armando ZIP...';
         const contenidoZip = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
-        descargarBlob(contenidoZip, `Fotos_Suministros_${new Date().toISOString().split('T')[0]}.zip`);
+        const sufijoFiltro = esTodo ? '' : '_Filtrado';
+        descargarBlob(contenidoZip, `Fotos_Suministros${sufijoFiltro}_${new Date().toISOString().split('T')[0]}.zip`);
 
         if (fallidas > 0) alert(`Se omitieron ${fallidas} foto(s). Primer error: ${primerError}`);
     } catch (error) {
@@ -654,23 +774,25 @@ document.getElementById('btnExportarFotos').addEventListener('click', async () =
 
 // === MODAL DE FOTOS ===
 const modal = document.getElementById('fotoModal');
-const spanClose = document.getElementsByClassName('close')[0];
+const spanClose = document.querySelector('#fotoModal .close');
 const galeriaGrid = document.getElementById('galeriaFotos');
 
 function abrirModal(index) {
     galeriaGrid.innerHTML = '';
-    const fotos = datosFiltrados[index].fotos_urls || [];
-    
+    const fotos = datosFiltrados[index]?.fotos_urls || [];
+
     galeriaGrid.innerHTML = fotos
-        .map(url => `<a href="${escaparHTML(url)}" target="_blank" rel="noopener"><img src="${escaparHTML(url)}" alt="Evidencia"></a>`)
+        .map(url => `<a href="${escaparHTML(url)}" target="_blank" rel="noopener"><img src="${escaparHTML(url)}" alt="Evidencia" loading="lazy"></a>`)
         .join('');
-    
+
     modal.style.display = 'block';
 }
 
-spanClose.onclick = function() {
-    modal.style.display = 'none';
-};
+if (spanClose) {
+    spanClose.onclick = function() {
+        modal.style.display = 'none';
+    };
+}
 
 window.onclick = function(event) {
     if (event.target == modal) {
