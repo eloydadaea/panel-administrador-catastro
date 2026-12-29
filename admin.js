@@ -1,5 +1,5 @@
-const supabaseUrl = 'https://kseaqcwhsvenxtmpqjvu.supabase.co'; 
-const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtzZWFxY3doc3Zlbnh0bXBxanZ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI3NzA3NzYsImV4cCI6MjEwODM0Njc3Nn0.xb0jWWmc1AAplHZ_Whgy3d-OCvsQyKHR3W6zFpvcKvA'; 
+const supabaseUrl = 'https://uknspyxditzqlxgqsuxt.supabase.co'; 
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVrbnNweXhkaXR6cWx4Z3FzdXh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1NDc5NDYsImV4cCI6MjExNDEyMzk0Nn0.k4EUlkIC4txReuCCz8-QsVxndgkSrnnFau2wR4oXFI4'; 
 const clienteSupabase = window.supabase.createClient(supabaseUrl, supabaseKey);
 
 // === PROTECCIÓN DE RUTA ===
